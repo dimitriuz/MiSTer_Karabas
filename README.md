@@ -74,7 +74,7 @@ Open the OSD (F12) and pick an image from the main page:
 
 | Item | What it takes |
 |---|---|
-| `Floppy A` / `Floppy B` | `.trd`, `.scl`, `.img`. Changes are saved back to `.trd` and `.img` files. |
+| `Floppy A` / `Floppy B` | `.trd`, `.scl`, `.img`, `.pro`. Changes are saved back to `.trd`, `.img` and `.pro` files. |
 | `Floppy A (raw)` / `Floppy B (raw)` | `.fdi`, `.udi`, `.td0`, `.scl`, also inside a zip. Use these for protected games. They are read-only: writes last until you load another image or reload the core. |
 | `Disk layout` | `Auto`, `TR-DOS` or `CP/M`. Leave on `Auto` unless an image is misdetected. |
 | `IDE 0` / `IDE 1` | Hard-disk images (`.hdf`). Read-write. |

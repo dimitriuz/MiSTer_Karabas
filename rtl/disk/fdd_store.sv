@@ -61,8 +61,10 @@
 // Write-back: on wr_tgl (the written sector sitting in the 1024x8 buffer,
 // port A clocked by clk_bus, exactly as floppy.sv drives it) the sector is
 // found in the position table - TRD and CP/M by R (R-1), FDI by matching
-// C,H,R,N against the table records of the built block - and then, byte by
-// byte: read from the write buffer (its port B, three clocks per byte:
+// C,H,R,N against the table records of the built block. The CP/M boot track
+// (cylinder 0 side 0, Profi numbering 1,2,3,4,9) is the exception: its R=9
+// is index 4 and R=5 does not exist, so the write is dropped. And then, byte
+// by byte: read from the write buffer (its port B, three clocks per byte:
 // present, wait, take - the altsyncram registers its read address), written
 // to DDR at the file offset, and patched into the track buffer (the port A
 // the builder also owns; the two never run at once). After the data the
@@ -177,6 +179,15 @@ module fdd_store (
     reg [20:0]   pos_file   [0:127];
     reg          pos_ok     [0:127];
     wire         dirty_any = |dirty;
+
+    // the position (1-based) a pending TRD / CP/M write's R names: R itself,
+    // except on the CP/M boot track (table block 0), where the fifth sector
+    // is R=9 and there is no R=5
+    wire         w_boot = cfg_k2[wrq_pay[35]] == K_CPM &&
+                          pos_ti[wrq_pay[35]] == 8'd0;
+    wire [7:0]   w_pos  = !w_boot                 ? wrq_pay[10:3] :
+                          wrq_pay[10:3] == 8'd9   ? 8'd5 :
+                          wrq_pay[10:3] == 8'd5   ? 8'd0 : wrq_pay[10:3];
 
     // ---------------- the DDR micro-ops ----------------
     reg [28:0] d_addr;
@@ -437,9 +448,9 @@ module fdd_store (
                                    ? S_W_ACK : S_W_SC0;
                     end
                     else begin                 // R-1, marked dead if out of range
-                        w_sec <= (wrq_pay[10:3] >= 8'd1 &&
-                                  wrq_pay[10:3] <= {2'd0, pos_cnt[wrq_pay[35]]})
-                                     ? wrq_pay[8:3] - 6'd1 : 6'd63;
+                        w_sec <= (w_pos >= 8'd1 &&
+                                  w_pos <= {2'd0, pos_cnt[wrq_pay[35]]})
+                                     ? w_pos[5:0] - 6'd1 : 6'd63;
                         state <= S_W_ST;
                     end
                 end
@@ -609,7 +620,11 @@ module fdd_store (
                                                       b_sec[3:0], 8'd0};
                     end
                     b_C   <= b_trk;
-                    b_R   <= {2'd0, b_sec} + 8'd1;
+                    // Profi CP/M's boot track (cylinder 0 side 0) numbers
+                    // its fifth sector R=9; every other track is 1..5
+                    b_R   <= ((b_k2 == K_CPM) && (b_trk == 7'd0) &&
+                              !b_side && b_sec == 6'd4)
+                               ? 8'd9 : {2'd0, b_sec} + 8'd1;
                     b_len <= (b_k2 == K_CPM) ? 11'd1024 : 11'd256;
                     pos_ok[{b_drv, b_sec}] <= 1'b1;
                     state <= S_B_G1;

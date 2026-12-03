@@ -29,6 +29,10 @@
 //                         holds the new bytes, one dirty block drained with
 //                         the block's DDR contents in the drain buffer, then
 //                         silence; a CP/M 1024 B write drains two blocks.
+//   cpm_boot_sector       Profi CP/M's boot numbering: a write of R=9 on
+//                         cylinder 0 side 0 lands at file 4096..5119 (two
+//                         blocks), R=5 there is dropped whole, and R=5 on
+//                         cylinder 0 side 1 is a normal 1024 B sector.
 //   fdi_write_volatile    an FDI write patches the buffer and DDR, and no
 //                         drain ever starts.
 //   request_while_filling a request before ready answers ready = 0 with the
@@ -1889,6 +1893,59 @@ module tb_fdd_img;
         expect_drain(1'b1, 11'd83, 1'b1);
         expect_no_drain("write_back: after the CP/M pair");
         case_end("write_back");
+
+        // ---------------- cpm_boot_sector ----------------
+        // Profi CP/M's cylinder 0 side 0 is numbered 1,2,3,4,9: a write of
+        // R=9 has to land on the fifth payload (file 4096..5119) and R=5
+        // there is not a sector at all, so it must be dropped whole.
+        case_start();
+        fill_config(1'b1, KIND_CPM, 7'd80, 1'b1);
+        fill_mem(1, 21'd0, 10240);                // logical tracks 0 and 1
+        fill_ready(1'b1);
+        req_track(1'b1, 1'b0, 7'd0, rdy);
+        if (!rdy) bad("cpm_boot: t0s0 is not ready");
+        // R=9, position 4: buffer 4*1156 + 70 = 4694, file 4096
+        wr_sector(1'b1, 1'b0, 7'd0, 8'd0, 8'd0, 8'd9, 3'd3, 1024, 1, 8'd0);
+        check_patch("cpm_boot buffer", 13'd4694, 1024, 1, 8'd0);
+        dd_expect("cpm_boot ddr", 1'b1, 21'd4096, 1024, 1, 8'd0);
+        build_exp(1, 8, 21'd4096, 1024, 1, 8'd0);
+        expect_drain(1'b1, 11'd8, 1'b1);
+        build_exp(1, 9, 21'd4096, 1024, 1, 8'd0);
+        expect_drain(1'b1, 11'd9, 1'b1);
+        expect_no_drain("cpm_boot: after the R=9 pair");
+        // R=5 on this track is dead: a different pattern would show if the
+        // write reached the fifth payload through R-1
+        wr_sector(1'b1, 1'b0, 7'd0, 8'd0, 8'd0, 8'd5, 3'd3, 1024, 2, 8'h33);
+        dd_expect("cpm_boot ddr after the dead write", 1'b1, 21'd4096,
+                  1024, 1, 8'd0);
+        check_patch("cpm_boot buffer after the dead write", 13'd4694,
+                    1024, 1, 8'd0);
+        expect_no_drain("cpm_boot: a write to R=5 on t0s0");
+        // the next track is numbered 1..5 again: R=5 is a real sector at
+        // file 5120 + 4096 = 9216
+        req_track(1'b1, 1'b1, 7'd0, rdy);
+        if (!rdy) bad("cpm_boot: t0s1 is not ready");
+        wr_sector(1'b1, 1'b1, 7'd0, 8'd0, 8'd1, 8'd5, 3'd3, 1024, 1, 8'd0);
+        dd_expect("cpm_boot t0s1 ddr", 1'b1, 21'd9216, 1024, 1, 8'd0);
+        build_exp(1, 18, 21'd9216, 1024, 1, 8'd0);
+        expect_drain(1'b1, 11'd18, 1'b1);
+        build_exp(1, 19, 21'd9216, 1024, 1, 8'd0);
+        expect_drain(1'b1, 11'd19, 1'b1);
+        expect_no_drain("cpm_boot: after the t0s1 write");
+        // a remount forgets the built track: R=9 on t0s0 before the new
+        // image's first track request must not use the old positions
+        req_track(1'b1, 1'b0, 7'd0, rdy);
+        if (!rdy) bad("cpm_boot: t0s0 is not ready again");
+        fill_config(1'b1, KIND_CPM, 7'd80, 1'b1);
+        fill_mem(1, 21'd0, 10240);
+        fill_ready(1'b1);
+        wr_sector(1'b1, 1'b0, 7'd0, 8'd0, 8'd0, 8'd9, 3'd3, 1024, 2, 8'h77);
+        expect_no_drain("cpm_boot: R=9 after a remount, no track built");
+        // the next case expects B to hold CP/M t4s0, as write_back left it
+        fill_mem(1, 21'd40960, 5120);
+        req_track(1'b1, 1'b0, 7'd4, rdy);
+        if (!rdy) bad("cpm_boot: t4s0 is not ready");
+        case_end("cpm_boot_sector");
 
         // ---------------- fdi_write_volatile ----------------
         case_start();

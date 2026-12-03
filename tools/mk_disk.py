@@ -73,6 +73,7 @@ def boot_program() -> bytes:
 DISK_NAME = b"MiSTer"
 TRD_SEC = 256
 CPM_TRACK = 2 * 5 * 1024  # one track, both sides
+CPM_BOOT_IDS = (1, 2, 3, 4, 9)  # Profi CP/M, cylinder 0 side 0
 TRACK_BYTES = 6250
 
 
@@ -858,13 +859,25 @@ def udi_ref(path, udi_path, track, side):
     Path(str(path) + ".len").write_text(f"{len(data)}\n")
 
 
-def _ref_sectors(track, cpm):
+def _cpm_ids(track, side):
+    """the sector IDs of one CP/M track
+
+    Profi CP/M numbers cylinder 0 side 0 as 1, 2, 3, 4, 9 (the fifth
+    sector, the boot loader, is R=9); every other track is 1..5."""
+    return CPM_BOOT_IDS if track == 0 and side == 0 else (1, 2, 3, 4, 5)
+
+
+def _ref_sectors(track, side, cpm):
     """the CLI reference track's sector contents"""
-    count, n, size = (5, 3, 1024) if cpm else (16, 1, 256)
-    return [(track, 0, r, n,
-             bytes((((r - 1) * size + j) * 7 + 3) & 0xFF
-                   for j in range(size)))
-            for r in range(1, count + 1)]
+    if cpm:
+        return [(track, 0, r, 3,
+                 bytes((((i * 1024 + j) * 7 + 3) & 0xFF)
+                       for j in range(1024)))
+                for i, r in enumerate(_cpm_ids(track, side))]
+    return [(track, 0, r, 1,
+             bytes((((r - 1) * 256 + j) * 7 + 3) & 0xFF
+                   for j in range(256)))
+            for r in range(1, 17)]
 
 
 def _fdi_walk(image):
@@ -906,9 +919,11 @@ def reffrom(path, image, track, side, kind):
         reftrack(path, track, side, sectors)
     elif kind == "cpm":
         lt = track * 2 + side
+        # the data stays at the track's fifth position: the ID is what
+        # Profi CP/M changes (R=9 on cylinder 0 side 0)
         sectors = [(track, side, r, 3,
-                    image[lt * 5120 + (r - 1) * 1024: lt * 5120 + r * 1024])
-                   for r in range(1, 6)]
+                    image[lt * 5120 + i * 1024: lt * 5120 + (i + 1) * 1024])
+                   for i, r in enumerate(_cpm_ids(track, side))]
         reftrack(path, track, side, sectors, cpm=True)
     elif kind == "fdi":
         tracks, sides, off_data, blocks = _fdi_walk(image)
@@ -1054,7 +1069,7 @@ def main(argv=None):
         print(args.path)
     elif args.cmd == "reftrack":
         reftrack(args.path, args.track, args.side,
-                 _ref_sectors(args.track, args.cpm), cpm=args.cpm)
+                 _ref_sectors(args.track, args.side, args.cpm), cpm=args.cpm)
         print(args.path)
     elif args.cmd == "reffrom":
         reffrom(args.path, args.image, args.track, args.side, args.kind)

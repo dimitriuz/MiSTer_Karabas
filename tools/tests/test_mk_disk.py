@@ -486,6 +486,24 @@ class ReftrackTest(unittest.TestCase):
             mk_disk.reftrack(self.out, track=0, side=0,
                              sectors=[(0, 0, 1, 1, bytes(512))])
 
+    def test_cli_cpm_boot_ids(self):
+        # the CLI's pattern sectors follow the same boot numbering, and its
+        # 5th sector's payload still comes from position 4
+        for side, ids in ((0, (1, 2, 3, 4, 9)), (1, (1, 2, 3, 4, 5))):
+            out = Path(str(self.out) + f"s{side}")
+            mk_disk.main(["reftrack", str(out), "--track", "0",
+                          "--side", str(side), "--cpm"])
+            data, _ = parse_reftrack(out)
+            for i, r in enumerate(ids):
+                base = i * 1156
+                self.assertEqual(data[base + 22:base + 30],
+                                 bytes([0xA1, 0xA1, 0xA1, 0xFE,
+                                        0, side, r, 3]))
+                self.assertEqual(
+                    data[base + 70:base + 70 + 1024],
+                    bytes((((i * 1024 + j) * 7 + 3) & 0xFF
+                           for j in range(1024))))
+
 
 
 
@@ -543,6 +561,34 @@ class ReffromTest(unittest.TestCase):
         # side 1 sits 5120 into its two-side track block: byte value
         # (5120 * 7 + 3) & 0xFF, where the CLI pattern would say 3
         self.assertEqual(data[70], (5120 * 7 + 3) & 0xFF)
+
+    def test_reffrom_cpm_t0s0_boot_sector(self):
+        # Profi CP/M numbers cylinder 0 side 0 as 1, 2, 3, 4, 9; the data
+        # stays at the track's fifth position, file bytes 4096..5119
+        mk_disk.cpm(self.img)
+        img = self.img.read_bytes()
+        mk_disk.reffrom(self.out, self.img, track=0, side=0, kind="cpm")
+        data, _ = parse_reftrack(self.out)
+        for i, r in enumerate((1, 2, 3, 4, 9)):
+            base = i * 1156
+            self.assertEqual(data[base + 22:base + 30],
+                             bytes([0xA1, 0xA1, 0xA1, 0xFE, 0, 0, r, 3]))
+            self.assertEqual(data[base + 70:base + 70 + 1024],
+                             img[i * 1024:(i + 1) * 1024])
+        self.assertEqual(data[4 * 1156 + 70:4 * 1156 + 70 + 1024],
+                         img[4096:5120])
+
+    def test_reffrom_cpm_t0s1_is_1_to_5(self):
+        mk_disk.cpm(self.img)
+        img = self.img.read_bytes()
+        mk_disk.reffrom(self.out, self.img, track=0, side=1, kind="cpm")
+        data, _ = parse_reftrack(self.out)
+        for i in range(5):
+            base = i * 1156
+            self.assertEqual(data[base + 22:base + 30],
+                             bytes([0xA1, 0xA1, 0xA1, 0xFE, 0, 1, i + 1, 3]))
+            self.assertEqual(data[base + 70:base + 70 + 1024],
+                             img[5120 + i * 1024:5120 + (i + 1) * 1024])
 
     def test_reffrom_fdi(self):
         mk_disk.fdi(self.img, tracks=4)
