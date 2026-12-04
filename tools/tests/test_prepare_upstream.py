@@ -816,5 +816,62 @@ class TestPrepareUpstream(unittest.TestCase):
             self.assertEqual(elab.count(new), 0)
 
 
+    # ---- the DS80 line alignment (board 2026-12-03: border off by a pixel) ---
+
+    VIDEO = "src/rtl/video/video.vhd"
+    PVIDEO = "src/rtl/video/profi_video.vhd"
+
+    def upstream_text(self, rel):
+        return (UPSTREAM / rel).read_text(errors="replace")
+
+    def video_cases(self):
+        m = load_tool_module()
+        return ((self.VIDEO, m.VIDEO_REWRITES, m.apply_video_rewrites),
+                (self.PVIDEO, m.PROFI_VIDEO_REWRITES, m.apply_profi_video_rewrites))
+
+    def test_profi_video_wraps_only_on_phase_in_ds80(self):
+        m = load_tool_module()
+        out = m.apply_profi_video_rewrites(self.upstream_text(self.PVIDEO))
+        self.assertEqual(out.count("PHASE\t: in std_logic := '1';"), 1)
+        self.assertEqual(
+            out.count("if (h_cnt = pcpm_h_end) then\n"
+                      "\t\t\tif ds80 = '0' or PHASE = '1' then\n"
+                      "\t\t\t\th_cnt <= (others => '0');\n"
+                      "\t\t\tend if;\n"
+                      "\t\telse\n"
+                      "\t\t\th_cnt <= h_cnt + 1;"), 1)
+
+    def test_video_phase_is_wired_through(self):
+        m = load_tool_module()
+        video = m.apply_video_rewrites(self.upstream_text(self.VIDEO))
+        self.assertEqual(video.count("PHASE\t\t: in std_logic := '1';"), 1)
+        self.assertEqual(video.count("\t\tPHASE => PHASE,"), 1)
+        profi = m.apply_profi_rewrites(self.upstream_profi())
+        self.assertEqual(profi.count("signal vid_phase : std_logic;"), 1)
+        self.assertEqual(profi.count("\tVID_PHASE \t\t=> vid_phase,"), 1)
+        self.assertEqual(profi.count("\tPHASE \t\t\t=> vid_phase,"), 1)
+
+    def test_video_rewrites_anchor_missing(self):
+        for rel, _rewrites, apply in self.video_cases():
+            with self.assertRaises(SystemExit) as ctx:
+                apply("-- some other file\n")
+            self.assertIn(rel, str(ctx.exception))
+
+    def test_video_rewrites_anchor_duplicated(self):
+        for rel, rewrites, apply in self.video_cases():
+            for _rel, old, _new in rewrites:
+                text = self.upstream_text(rel).replace(old, old + "\n" + old, 1)
+                with self.assertRaises(SystemExit):
+                    apply(text)
+
+    def test_video_rewrites_core_only(self):
+        for rel, rewrites, _apply in self.video_cases():
+            core = (prepared("core") / rel).read_text(errors="replace")
+            elab = (prepared("elab") / rel).read_text(errors="replace")
+            for _rel, _old, new in rewrites:
+                self.assertEqual(core.count(new), 1)
+                self.assertEqual(elab.count(new), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

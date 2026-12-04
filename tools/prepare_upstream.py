@@ -22,6 +22,10 @@ submodule) and writes a generated tree (default `build/upstream/`):
     RESET_MEM/CPU_TS/CPU_MC/CPU_RESET_N/MEM_READY mappings). Stage 1's
     mem_wait rewrites are gone: cpu_wait and cpu_wait_n are upstream's
     again, no wait reaches the CPU;
+  * the DS80 line alignment (core profile only: VIDEO_REWRITES,
+    PROFI_VIDEO_REWRITES and three of PROFI_REWRITES): the Profi pixel counter
+    wraps only where clock.vhd's VID_PHASE allows, so the picture keeps one
+    position against the CPU clock enables;
   * the T80s.vhd rewrites (core profile only, T80S_REWRITES): the exception
     to "never patch T80" — spec §5.2 requires the no-wait controller to see
     the T-state and M-cycle numbers, so T80s grows TS_O/MC_O output ports
@@ -488,6 +492,20 @@ PROFI_REWRITES = [  # (out-relative file, exact old string, exact new string)
     ("src/rtl/profi.vhd",
      "signal dos_pre\t\t\t\t: std_logic := '0';",
      "signal dos_pre\t\t\t\t: std_logic := '0';\nsignal dos_early\t\t\t: std_logic := '0';"),
+    # the DS80 line alignment (see PROFI_VIDEO_REWRITES): clock.vhd's VID_PHASE
+    # on to the video unit
+    ("src/rtl/profi.vhd",
+     "signal ds80 \t\t\t\t: std_logic := '0';",
+     "signal ds80 \t\t\t\t: std_logic := '0';\n"
+     "signal vid_phase : std_logic;"),
+    ("src/rtl/profi.vhd",
+     "\tENA_RGB \t\t\t=> ena_rgb,",
+     "\tENA_RGB \t\t\t=> ena_rgb,\n"
+     "\tVID_PHASE \t\t=> vid_phase,"),
+    ("src/rtl/profi.vhd",
+     "\tCLK \t\t\t\t=> clk_rgb,\t\t-- 7 / 12\n",
+     "\tCLK \t\t\t\t=> clk_rgb,\t\t-- 7 / 12\n"
+     "\tPHASE \t\t\t=> vid_phase,\n"),
 ]
 
 # T80s.vhd rewrites (core profile only). The exception to "never patch T80":
@@ -570,6 +588,41 @@ DIVMMC_MAP_REWRITES = [  # (out-relative file, exact old string, exact new strin
 ]
 
 
+# profi_video.vhd rewrites (core profile only). In DS80 a CPU T state at 3 MHz is 4 pixels
+# and nothing aligned the pixel counter to the CPU enables, so a border effect sat one pixel
+# left or right of the paper depending on the machine's history (board 2026-12-03). The line
+# now wraps only where clock.vhd's VID_PHASE allows it: after a mode switch the counter waits
+# at 767 for up to 3 pixels, once, and 768 = 0 mod 4 keeps it there. sim/tb_video_phase.vhd.
+PROFI_VIDEO_REWRITES = [  # (out-relative file, exact old string, exact new string)
+    ("src/rtl/video/profi_video.vhd",
+     "\t\tCLK\t\t: in std_logic; -- 12\n",
+     "\t\tCLK\t\t: in std_logic; -- 12\n"
+     "\t\tPHASE\t: in std_logic := '1'; -- the line may wrap (DS80)\n"),
+    ("src/rtl/video/profi_video.vhd",
+     "\t\tif (h_cnt = pcpm_h_end) then\n"
+     "\t\t\th_cnt <= (others => '0');\n"
+     "\t\telse\n",
+     "\t\tif (h_cnt = pcpm_h_end) then\n"
+     "\t\t\tif ds80 = '0' or PHASE = '1' then\n"
+     "\t\t\t\th_cnt <= (others => '0');\n"
+     "\t\t\tend if;\n"
+     "\t\telse\n"),
+]
+
+
+# video.vhd rewrites (core profile only): VID_PHASE through to profi_video.
+VIDEO_REWRITES = [  # (out-relative file, exact old string, exact new string)
+    ("src/rtl/video/video.vhd",
+     "\t\tCLK \t\t: in std_logic; -- 7 / 12 MHz\n",
+     "\t\tCLK \t\t: in std_logic; -- 7 / 12 MHz\n"
+     "\t\tPHASE\t\t: in std_logic := '1'; -- the DS80 line may wrap\n"),
+    ("src/rtl/video/video.vhd",
+     "\t\tCLK => CLK, -- 12\n",
+     "\t\tCLK => CLK, -- 12\n"
+     "\t\tPHASE => PHASE,\n"),
+]
+
+
 def apply_rewrites(text, rewrites):
     """(file, old, new) rewrites over the text; every old string must occur
     exactly once; anything else is an error naming the file and the string."""
@@ -626,6 +679,16 @@ def apply_jtopl_rewrites(text, rel):
 def apply_divmmc_map_rewrites(text):
     """DIVMMC_MAP_REWRITES over the text of src/rtl/bus/divmmc_map.vhd."""
     return apply_rewrites(text, DIVMMC_MAP_REWRITES)
+
+
+def apply_video_rewrites(text):
+    """VIDEO_REWRITES over the text of src/rtl/video/video.vhd."""
+    return apply_rewrites(text, VIDEO_REWRITES)
+
+
+def apply_profi_video_rewrites(text):
+    """PROFI_VIDEO_REWRITES over the text of src/rtl/video/profi_video.vhd."""
+    return apply_rewrites(text, PROFI_VIDEO_REWRITES)
 
 
 def apply_serial_mouse_rewrites(text):
@@ -829,6 +892,10 @@ def main():
         p.write_text(apply_profi_rewrites(p.read_text(errors="replace")))
         p = out / "src/rtl/t80se/T80s.vhd"
         p.write_text(apply_t80s_rewrites(p.read_text(errors="replace")))
+        p = out / "src/rtl/video/video.vhd"
+        p.write_text(apply_video_rewrites(p.read_text(errors="replace")))
+        p = out / "src/rtl/video/profi_video.vhd"
+        p.write_text(apply_profi_video_rewrites(p.read_text(errors="replace")))
         p = out / "src/rtl/mouse/serial_mouse.vhd"
         p.write_text(apply_serial_mouse_rewrites(p.read_text(errors="replace")))
         p = out / "src/rtl/bus/divmmc_map.vhd"
