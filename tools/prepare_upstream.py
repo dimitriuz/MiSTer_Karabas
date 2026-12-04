@@ -26,6 +26,9 @@ submodule) and writes a generated tree (default `build/upstream/`):
     PROFI_VIDEO_REWRITES and three of PROFI_REWRITES): the Profi pixel counter
     wraps only where clock.vhd's VID_PHASE allows, so the picture keeps one
     position against the CPU clock enables;
+  * OUT (C),0 outside the Profi mode (core profile only, the last PROFI_REWRITES entry):
+    the G_T80s instance's OUT0 is DS80, so ED 71 writes 0 as on the NMOS Z80 of a
+    Pentagon and 255 only in the Profi mode;
   * the T80s.vhd rewrites (core profile only, T80S_REWRITES): the exception
     to "never patch T80" — spec §5.2 requires the no-wait controller to see
     the T-state and M-cycle numbers, so T80s grows TS_O/MC_O output ports
@@ -506,6 +509,23 @@ PROFI_REWRITES = [  # (out-relative file, exact old string, exact new string)
      "\tCLK \t\t\t\t=> clk_rgb,\t\t-- 7 / 12\n",
      "\tCLK \t\t\t\t=> clk_rgb,\t\t-- 7 / 12\n"
      "\tPHASE \t\t\t=> vid_phase,\n"),
+    # OUT (C),0 (ED 71) writes 255 on a CMOS Z80 and 0 on an NMOS one (T80 OUT0 = 1 gives
+    # 255). Upstream wires OUT0 to 1; the Pentagon and 48k modes are NMOS machines and
+    # software for them (pent128.tap on the board, 2026-12-04) uses ED 71 as a black
+    # border, so only the Profi mode (DS80) keeps 255. The G_T80s instance only: the
+    # T80pa generate is unused, and its OUT0 line has the same text, so the TS_O
+    # lines that the rewrite above gave the G_T80s instance select this one.
+    ("src/rtl/profi.vhd",
+     "\tOUT0\t\t\t\t=> '1',\n"
+     "\tA\t\t\t\t\t=> cpu_a_bus,\n"
+     "\tDI\t\t\t\t\t=> cpu_di_bus,\n"
+     "\tDO\t\t\t\t\t=> cpu_do_bus,\n"
+     "\tTS_O\t\t\t\t=> cpu_ts,\n",
+     "\tOUT0\t\t\t\t=> ds80,\n"
+     "\tA\t\t\t\t\t=> cpu_a_bus,\n"
+     "\tDI\t\t\t\t\t=> cpu_di_bus,\n"
+     "\tDO\t\t\t\t\t=> cpu_do_bus,\n"
+     "\tTS_O\t\t\t\t=> cpu_ts,\n"),
 ]
 
 # T80s.vhd rewrites (core profile only). The exception to "never patch T80":
