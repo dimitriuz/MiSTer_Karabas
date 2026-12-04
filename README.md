@@ -21,7 +21,7 @@ CP/M, 512x240 text-friendly video, a stack of sound chips and real disk drives.
 
    | From this repo | To the SD card |
    |---|---|
-   | `Karabas_Profi_20261126.rbf` | `/media/fat/_Computer/` |
+   | `Karabas_Profi_20261204.rbf` | `/media/fat/_Computer/` |
    | `boot.rom` | `/media/fat/games/Karabas_Profi/` |
 
    **Replace `boot.rom` too.** This release has a new `boot.rom` (esxDOS 0.9.0 in the DivMMC
@@ -41,6 +41,16 @@ commands live in `SYS/BIN` now). The shipped `SYS/CONFIG/ESXDOS.CFG` has `LFN=1`
 names). For the clock, add the 0.9.0 `RTC.SYS` from
 [karabas-go software/esxdos](https://github.com/andykarpov/karabas-go/tree/master/software/esxdos)
 to `SYS`. An `NMI.SYS` or `RTC.SYS` made for an older esxDOS must be rebuilt.
+
+### What is new in 20261204
+
+- **CP/M `.pro` floppy images boot.** A 800 KB `.pro` image (80 cylinders, 2 sides, 5 sectors of
+  1 KB) in `Floppy A (raw)` boots under CP/M through `Run TR-DOS 128K`, and saving to it
+  works.
+- **Profi-mode border lines up with the picture.** In the Profi 80-column mode the border
+  could sit one hi-res pixel to the left or right of the picture, differently on each start
+  (visible in programs that draw the border by `OUT`, such as `prof_v12fin.trd`). It is now
+  at the same place every time.
 
 ### What is new in 20261126
 
