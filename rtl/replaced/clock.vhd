@@ -51,6 +51,9 @@
 -- clk_mem domain (async assert, synchronous release, at least 16 clk_mem long) for
 -- the memory-side logic, which needs its reset released on the clock it runs on.
 --
+-- VID_PHASE (an addition of this port too) keeps the Profi video line aligned to the
+-- CPU enables in DS80; see the note at the ena counters.
+--
 -- clk_adc carries the pixel enable instead of the bus clock: a MiSTer core clocks its
 -- video chain with one clock, so what it needs is the enable that the gated clk_rgb runs
 -- on (profi.vhd: ADC_CLK <= clk_adc).
@@ -102,7 +105,8 @@ port (
 	-- Stage 2 additions (upstream maps none of them; profi's U1 does):
 	CLK_VID		: out std_logic;    -- 112.5 fixed (the video clock)
 	BUS_PHASE	: out std_logic_vector(1 downto 0); -- clk_bus phase, clk_mem domain
-	RESET_MEM	: out std_logic     -- not locked, stretched in clk_mem
+	RESET_MEM	: out std_logic;    -- not locked, stretched in clk_mem
+	VID_PHASE	: out std_logic     -- the DS80 pixel counter may wrap here (see below)
 );
 end clock;
 
@@ -239,6 +243,16 @@ begin
 	end if;
 end process;
 CE_8 <= acc8(16);
+
+-- The alignment of the Profi (DS80) video line to the CPU enables. There a CPU T
+-- state at 3 MHz is 4 pixels, and profi_video wraps its line only on a pixel edge
+-- where VID_PHASE is 1, i.e. one of 4: the line then starts at a fixed point of
+-- ena_cnt, with the frame INT 3 clk_bus ahead of the first ENA_CPU
+-- (sim/tb_video_phase.vhd). The value is fixed by the board (2026-12-04): a free
+-- counter put a border effect one pixel left or right of the paper, and a lock at
+-- 5 clk_bus held it one pixel right (2 clk_bus = 1 pixel). Combinational on
+-- purpose: ena_cnt moves on the falling edge, so it is stable at the pixel edges.
+VID_PHASE <= '1' when ena_cnt(2 downto 1) = "00" else '0';
 
 -- ena counters
 process (clk_bus)
