@@ -37,7 +37,7 @@ Without DS80 the line wraps as before.
 | `run_all` (lock 5 build) | 0 failed | 34 passed, 2 failed: `tb_jtopl_eg_rate`, `tb_mcu_input` (below) |
 | Board, lock 5 | border squares line up over 7 launches | stable, but border 2 px (1 hi-res pixel) right of the paper in all 7 (yesterday's build: -3 / +2 in two states) |
 | Build, lock 3, seed 13 | `check_timing: OK` | OK, worst slack +0.242 ns; `tb_video_phase`, `tb_clock`, unit tests pass |
-| Board, lock 3 | border squares line up | not run yet |
+| Board, lock 3 | border squares line up | 6 of 6 launches: offset 0 px at top and bottom, three squares measured (1440x1080 screenshots) |
 
 ## Board, lock 5 (2026-12-04)
 
