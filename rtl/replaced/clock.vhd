@@ -247,11 +247,12 @@ CE_8 <= acc8(16);
 -- The alignment of the Profi (DS80) video line to the CPU enables. There a CPU T
 -- state at 3 MHz is 4 pixels, and profi_video wraps its line only on a pixel edge
 -- where VID_PHASE is 1, i.e. one of 4: the line then starts at a fixed point of
--- ena_cnt, with the frame INT 5 clk_bus ahead of the first ENA_CPU (halfway
--- between the two alignments a free counter showed on the board, a border one
--- pixel left or right of the paper; sim/tb_video_phase.vhd). Combinational on
+-- ena_cnt, with the frame INT 3 clk_bus ahead of the first ENA_CPU
+-- (sim/tb_video_phase.vhd). The value is fixed by the board (2026-12-04): a free
+-- counter put a border effect one pixel left or right of the paper, and a lock at
+-- 5 clk_bus held it one pixel right (2 clk_bus = 1 pixel). Combinational on
 -- purpose: ena_cnt moves on the falling edge, so it is stable at the pixel edges.
-VID_PHASE <= '1' when ena_cnt(2 downto 1) = "11" else '0';
+VID_PHASE <= '1' when ena_cnt(2 downto 1) = "00" else '0';
 
 -- ena counters
 process (clk_bus)

@@ -8,18 +8,19 @@
 -- is 4 pixels, so the pixel counter has 4 possible alignments against the CPU
 -- enable. Left free it keeps whatever the machine's history gave it (board,
 -- 2026-12-03: a border effect one pixel left or right of the paper). The
--- counter must lock to the alignment where the frame INT falls 5 clk_bus before
--- the first ENA_CPU, whatever happened before.
+-- counter must lock to the alignment where the frame INT falls 3 clk_bus before
+-- the first ENA_CPU, whatever happened before (5 was tried on the board and left
+-- the border one pixel right).
 --
 -- Cases, each printing its own lines:
 --   line_spectrum  DS80 = '0': the profi INT period is 768*312*4 clk_bus
 --   lock           DS80 entries after different histories (CPU counts one apart at
 --                  3.5 MHz, odd counts at 7 and 14 MHz): INT fall -> first ENA_CPU
---                  is 5 clk_bus
+--                  is 3 clk_bus
 --   realign        in the first lines after a switch no line exceeds 771 pixels and
 --                  at most one differs from 768
 --   line_ds80      once locked, the INT period is 768*312*2 clk_bus and the next
---                  frame measures 5 again
+--                  frame measures 3 again
 library IEEE;
 use IEEE.std_logic_1164.all;
 use std.textio.all;
@@ -145,8 +146,8 @@ begin
 			check(longest <= 771 and odd <= 1, "realign " & name & ": longest line " &
 				integer'image(longest) & " pixels, lines other than 768: " & integer'image(odd));
 			measure(n);
-			check(n = 5, "lock " & name & ": INT -> CPU enable " & integer'image(n) &
-				" clk_bus, want 5");
+			check(n = 3, "lock " & name & ": INT -> CPU enable " & integer'image(n) &
+				" clk_bus, want 3");
 		end procedure;
 
 		variable n : natural;
@@ -166,7 +167,7 @@ begin
 		int_period(n);
 		check(n = 768*312*2, "line_ds80: INT period " & integer'image(n) & " clk_bus");
 		measure(n);
-		check(n = 5, "line_ds80: next frame INT -> CPU enable " & integer'image(n) & " clk_bus");
+		check(n = 3, "line_ds80: next frame INT -> CPU enable " & integer'image(n) & " clk_bus");
 
 		if errors = 0 then
 			say("PASS");

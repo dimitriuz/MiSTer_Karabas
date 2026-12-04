@@ -19,7 +19,7 @@ simulation of the unfixed units measured 3 or 7 `clk_bus` with CPU counts one ap
 
 `clock.vhd` gives `VID_PHASE`, true on one of the four pixel edges in 8 `clk_bus`. The
 rewritten `profi_video` wraps its line in DS80 only where `VID_PHASE` is 1, so the frame
-INT falls 5 `clk_bus` before a CPU enable, halfway between the two board states. After a
+INT falls 3 `clk_bus` before a CPU enable (first tried with 5, the midpoint of the two board states; see Board). After a
 mode switch one line is up to 3 pixels longer, once; 768 = 0 mod 4 keeps the alignment.
 Without DS80 the line wraps as before.
 
@@ -28,14 +28,23 @@ Without DS80 the line wraps as before.
 | Check | Pass condition | Result |
 |---|---|---|
 | `tb_video_phase` without the fix | fails | 6 checks fail |
-| `tb_video_phase` | INT -> CPU enable 5 `clk_bus` after every history; no line over 771 pixels | PASS |
+| `tb_video_phase` | INT -> CPU enable 3 `clk_bus` after every history; no line over 771 pixels | PASS |
 | Python tests | all pass | 156 pass |
 | `check_upstream`, `elab_upstream` | OK / exit 0 | OK / exit 0 |
 | Build, seed 11 | `check_timing: OK` | FAIL, -0.109 ns setup on `pll_hdmi` |
 | Build, seed 12 | `check_timing: OK` | FAIL, -1.318 ns setup, `vframe_gen` `c[1]` -> `vs` |
 | Build, seed 13 | `check_timing: OK` | OK, worst slack +0.249 ns |
-| `run_all` | 0 failed | 34 passed, 2 failed: `tb_jtopl_eg_rate`, `tb_mcu_input` (below) |
-| Board | border squares line up over several launches | not run yet |
+| `run_all` (lock 5 build) | 0 failed | 34 passed, 2 failed: `tb_jtopl_eg_rate`, `tb_mcu_input` (below) |
+| Board, lock 5 | border squares line up over 7 launches | stable, but border 2 px (1 hi-res pixel) right of the paper in all 7 (yesterday's build: -3 / +2 in two states) |
+| Build, lock 3, seed 13 | `check_timing: OK` | OK, worst slack +0.242 ns; `tb_video_phase`, `tb_clock`, unit tests pass |
+| Board, lock 3 | border squares line up | not run yet |
+
+## Board, lock 5 (2026-12-04)
+
+Seven launches of `prof_v12fin.trd` (9 planned, stopped after the 7th): the border squares sat
+the same, 2 px right of the paper squares on the 1440x1080 screenshot (the free counter gave -3 or
++2). So the lock removed the two states but 5 is one hi-res pixel off; 3 clk_bus (2 clk_bus = 1
+pixel) is the next try.
 
 ## Findings
 
