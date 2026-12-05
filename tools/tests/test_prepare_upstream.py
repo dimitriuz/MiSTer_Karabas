@@ -872,6 +872,25 @@ class TestPrepareUpstream(unittest.TestCase):
                 self.assertEqual(core.count(new), 1)
                 self.assertEqual(elab.count(new), 0)
 
+    # ---- OUT (C),0 outside the Profi mode (board 2026-12-04: pent128.tap) ------
+
+    def test_out0_follows_ds80(self):
+        # ED 71 writes 255 on a CMOS Z80 (T80 OUT0 = 1) and 0 on an NMOS one. The
+        # Pentagon and 48k modes are NMOS machines: OUT0 is DS80 on the T80s
+        # instance, the one the core uses; the unused T80pa generate keeps upstream's.
+        m = load_tool_module()
+        profi = m.apply_profi_rewrites(self.upstream_profi())
+        self.assertEqual(profi.count("\tOUT0\t\t\t\t=> ds80,"), 1)
+        self.assertEqual(profi.count("\tOUT0\t\t\t\t=> '1',"), 1)
+        t80s = profi[profi.index("G_T80s: if USE_T80s=1 generate"):]
+        self.assertLess(t80s.index("OUT0\t\t\t\t=> ds80,"), t80s.index("end generate;"))
+
+    def test_out0_rewrite_is_core_only(self):
+        core = (prepared("core") / "src/rtl/profi.vhd").read_text(errors="replace")
+        elab = (prepared("elab") / "src/rtl/profi.vhd").read_text(errors="replace")
+        self.assertEqual(core.count("OUT0\t\t\t\t=> ds80,"), 1)
+        self.assertEqual(elab.count("OUT0\t\t\t\t=> ds80,"), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,7 +21,7 @@ CP/M, 512x240 text-friendly video, a stack of sound chips and real disk drives.
 
    | From this repo | To the SD card |
    |---|---|
-   | `Karabas_Profi_20261204.rbf` | `/media/fat/_Computer/` |
+   | `Karabas_Profi_20261205.rbf` | `/media/fat/_Computer/` |
    | `boot.rom` | `/media/fat/games/Karabas_Profi/` |
 
    **Replace `boot.rom` too.** This release has a new `boot.rom` (esxDOS 0.9.0 in the DivMMC
@@ -41,6 +41,13 @@ commands live in `SYS/BIN` now). The shipped `SYS/CONFIG/ESXDOS.CFG` has `LFN=1`
 names). For the clock, add the 0.9.0 `RTC.SYS` from
 [karabas-go software/esxdos](https://github.com/andykarpov/karabas-go/tree/master/software/esxdos)
 to `SYS`. An `NMI.SYS` or `RTC.SYS` made for an older esxDOS must be rebuilt.
+
+### What is new in 20261205
+
+- **`OUT (C),0` writes 0 outside the Profi mode.** `ED 71` wrote 255 instead of 0, so programs
+  that use it for a black border, such as `pent128.tap`, showed a white background. In the
+  Pentagon and 48K modes it now writes 0 like the original Spectrum core; the Profi 80-column
+  mode keeps 255.
 
 ### What is new in 20261204
 
